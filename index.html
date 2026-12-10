@@ -1094,6 +1094,33 @@
 (function(){
   var WHATSAPP_NUMBER = "5511978018650";
 
+  // ---- Supabase (registro de visitas e leads) ----
+  var SB_URL = 'https://qxhnjzyhtllmtdrcyygi.supabase.co/rest/v1/';
+  var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF4aG5qenlodGxsbXRkcmN5eWdpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIyMzczNjgsImV4cCI6MjA5NzgxMzM2OH0.DWf4I_x9F--H7ZZHUt_n4V3B__Nlsf1jNZdUV0vNBLU';
+  var SB_SITE = 'nailton-transito';
+  function sbInsert(table, row){
+    try {
+      return fetch(SB_URL + table, {
+        method: 'POST',
+        keepalive: true,
+        headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY, 'Content-Type': 'application/json', 'Prefer': 'return=minimal' },
+        body: JSON.stringify(row)
+      }).catch(function(){});
+    } catch(err){ return Promise.resolve(); }
+  }
+  function getOrigem(){
+    try {
+      var q = new URLSearchParams(location.search);
+      var src = q.get('utm_source'), med = q.get('utm_medium');
+      if (src) return med ? src + ' / ' + med : src;
+      if (q.get('gclid') || q.get('gbraid') || q.get('wbraid')) return 'google ads';
+      if (document.referrer) return new URL(document.referrer).hostname.replace(/^www\./,'');
+    } catch(err){}
+    return 'direto';
+  }
+  // 1 visita por carregamento de página
+  sbInsert('lp_visits', { site: SB_SITE, referrer: document.referrer || null, path: location.pathname + location.search });
+
   // Direct WhatsApp link (no form) for the floating button and the mid-page CTA strip
   var directWaText = 'Olá! Vim do Google e quero falar com um advogado especialista.';
   var directWaUrl = 'https://wa.me/' + WHATSAPP_NUMBER + '?text=' + encodeURIComponent(directWaText);
@@ -1238,7 +1265,12 @@
     var params = new URLSearchParams({
       nome: nome, whatsapp: whatsapp, situacao: situacao, tel: WHATSAPP_NUMBER
     });
-    window.location.href = 'redirect.html?' + params.toString();
+    var go = function(){ window.location.href = 'redirect.html?' + params.toString(); };
+    var done = false;
+    var finish = function(){ if (!done){ done = true; go(); } };
+    // grava o lead e segue; não deixa o redirect depender do Supabase (máx. 1,5 s)
+    sbInsert('lp_leads', { site: SB_SITE, nome: nome, whatsapp: whatsapp, origem: getOrigem(), servico: situacao }).then(finish, finish);
+    setTimeout(finish, 1500);
   });
 })();
 </script>
